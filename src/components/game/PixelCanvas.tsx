@@ -58,6 +58,8 @@ export interface PixelCanvasProps {
   tool?: Tool
   canDraw: boolean
   word?: string
+  /** Replaces the default accessible name, which describes a shared canvas. */
+  label?: string
   cooldownRemainingMs?: number
   availWidth?: number
   availHeight?: number
@@ -78,6 +80,7 @@ export function PixelCanvas({
   tool = 'paint',
   canDraw,
   word,
+  label,
   cooldownRemainingMs = 0,
   availWidth = 600,
   availHeight = 600,
@@ -494,7 +497,7 @@ export function PixelCanvas({
             data-testid="pixel-canvas"
             data-zoom={zoom}
             role="img"
-            aria-label={`Shared ${width}×${height} pixel canvas, word: ${word ?? 'loading'}`}
+            aria-label={label ?? `Shared ${width}×${height} pixel canvas, word: ${word ?? 'loading'}`}
             width={width}
             height={height}
             onPointerDown={handlePointerDown}

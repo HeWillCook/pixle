@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getAuthToken, useAuthStatus } from 'deepspace'
+import { useAuthStatus } from 'deepspace'
 import {
   applyConnectError,
   applyOptimisticPlace,
@@ -11,7 +11,7 @@ import {
 import { MAX_COLOR } from '../game/config'
 import { MAX_PLACE_BATCH, parseServerMsg, type Placement, type ClientMsg } from '../game/protocol'
 import { consumePaintToken, paintRate, type TokenBucket } from '../game/rules'
-import { pixelPreflight } from './pixelPreflight'
+import { connectRoomSocket, type RoomSocket } from './roomSocket'
 
 export interface UsePixelRoomResult {
   state: ClientState
@@ -35,7 +35,7 @@ export function usePixelRoom(joinCode: string, options?: UsePixelRoomOptions): U
   const [stateKey, setStateKey] = useState(connectionKey)
   const [state, setState] = useState<ClientState>(() => initialClientState())
   const [sessionExpired, setSessionExpired] = useState(false)
-  const wsRef = useRef<WebSocket | null>(null)
+  const socketRef = useRef<RoomSocket | null>(null)
   const stateRef = useRef<ClientState>(state)
   const queuedRef = useRef<Placement[]>([])
   const frameRef = useRef<number | null>(null)
@@ -75,96 +75,14 @@ export function usePixelRoom(joinCode: string, options?: UsePixelRoomOptions): U
     paintBucketRef.current = undefined
     if (!joinCode || typeof window === 'undefined') return
 
-    let ws: WebSocket | null = null
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-    let alive = true
-    let backoffMs = 500
-    let terminalError = false
-    let spectateWithoutToken = spectator
-    let triedAuthForPrivate = false
-    const probeAbort = new AbortController()
-
-    const scheduleReconnect = () => {
-      if (!alive || terminalError) return
-      const delay = backoffMs
-      backoffMs = Math.min(backoffMs * 2, 8000)
-      reconnectTimer = setTimeout(() => {
-        void connect()
-      }, delay)
-    }
-
-    const probeHttpError = async (pathUrl: string, hadToken: boolean): Promise<boolean> => {
-      try {
-        const { error: err, expired } = await pixelPreflight(pathUrl, hadToken, probeAbort.signal)
-        if (expired && alive) {
-          spectateWithoutToken = true
-          setSessionExpired(true)
-          return false
-        }
-        if (err === 'unauthorized' && spectator && isSignedIn && !triedAuthForPrivate && alive) {
-          triedAuthForPrivate = true
-          spectateWithoutToken = false
-          return false
-        }
-        if (err && alive) {
-          terminalError = true
-          setState((prev) => applyConnectError(prev, err))
-          return true
-        }
-      } catch {
-        // Network error — allow normal exponential backoff reconnect
-      }
-      return false
-    }
-
-    const connect = async () => {
-      if (!alive || terminalError) return
-      let token: string | null = null
-      if (isSignedIn && !spectateWithoutToken) {
-        try {
-          token = await getAuthToken()
-        } catch {
-          token = null
-        }
-      }
-      if (!alive || terminalError) return
-
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const baseUrl = `${protocol}//${window.location.host}`
-      const url = new URL(`/api/pixel/${encodeURIComponent(joinCode)}/ws`, baseUrl)
-      if (spectator) {
-        url.searchParams.set('spectate', '1')
-      }
-      if (token) {
-        url.searchParams.set('token', token)
-      }
-
-      const httpProbeUrl = `${window.location.origin}/api/pixel/${encodeURIComponent(joinCode)}/ws${url.search}`
-
-      let receivedSnapshot = false
-      const socket = new WebSocket(url.toString())
-      ws = socket
-      wsRef.current = socket
-
-      socket.onopen = () => {
-        if (ws !== socket || !alive) {
-          socket.close()
-          return
-        }
-        // M1: Do not reset backoffMs on open; reset only after a snapshot arrives
-        setState((prev) => ({ ...prev, connected: true, connectError: null }))
-      }
-
-      socket.onmessage = (event) => {
-        if (ws !== socket || !alive) return
-        if (typeof event.data !== 'string') return
-        const msg = parseServerMsg(event.data)
+    const socket = connectRoomSocket({
+      joinCode,
+      isSignedIn,
+      spectator,
+      onOpen: () => setState((prev) => ({ ...prev, connected: true, connectError: null })),
+      onMessage: (raw) => {
+        const msg = parseServerMsg(raw)
         if (!msg) return
-        if (msg.t === 'closed') terminalError = true
-        if (msg.t === 'snapshot') {
-          receivedSnapshot = true
-          backoffMs = 500
-        }
         if (msg.t === 'closed' || msg.t === 'snapshot' || (msg.t === 'round' && msg.round.id !== stateRef.current.round?.id)) {
           queuedRef.current = []
           if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
@@ -179,50 +97,18 @@ export function usePixelRoom(joinCode: string, options?: UsePixelRoomOptions): U
           stateRef.current = updated
           return updated
         })
-      }
-
-      socket.onclose = (event) => {
-        if (ws !== socket || !alive) return
-        if (event.code === 4001) {
-          terminalError = true
-          setState(prev => applyServerMsg(prev, { t: 'closed' }))
-        }
-        ws = null
-        wsRef.current = null
-        setState((prev) => ({ ...prev, connected: false }))
-        if (!alive || terminalError) return
-
-        // I2: If the socket closed before receiving a snapshot, probe HTTP status for 401 / 404 / 410
-        if (!receivedSnapshot) {
-          void probeHttpError(httpProbeUrl, Boolean(token)).then((isTerminal) => {
-            if (!isTerminal) {
-              scheduleReconnect()
-            }
-          })
-        } else {
-          scheduleReconnect()
-        }
-      }
-
-      socket.onerror = () => {
-        socket.close()
-      }
-    }
-
-    void connect()
+        return msg.t === 'closed' ? 'closed' : msg.t === 'snapshot' ? 'ready' : undefined
+      },
+      onClosedByHost: () => setState(prev => applyServerMsg(prev, { t: 'closed' })),
+      onDisconnect: () => setState((prev) => ({ ...prev, connected: false })),
+      onError: (error) => setState((prev) => applyConnectError(prev, error)),
+      onSessionExpired: () => setSessionExpired(true),
+    })
+    socketRef.current = socket
 
     return () => {
-      alive = false
-      probeAbort.abort()
-      if (reconnectTimer) clearTimeout(reconnectTimer)
-      if (ws) {
-        ws.onopen = null
-        ws.onmessage = null
-        ws.onclose = null
-        ws.onerror = null
-        ws.close()
-      }
-      wsRef.current = null
+      socket.dispose()
+      socketRef.current = null
       queuedRef.current = []
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
       frameRef.current = null
@@ -231,14 +117,7 @@ export function usePixelRoom(joinCode: string, options?: UsePixelRoomOptions): U
 
   const sendMsg = useCallback((msg: ClientMsg): boolean => {
     if (spectator) return false
-    const ws = wsRef.current
-    if (!ws || ws.readyState !== WebSocket.OPEN) return false
-    try {
-      ws.send(JSON.stringify(msg))
-      return true
-    } catch {
-      return false
-    }
+    return socketRef.current?.send(msg) ?? false
   }, [spectator])
 
   const place = useCallback(
@@ -254,7 +133,7 @@ export function usePixelRoom(joinCode: string, options?: UsePixelRoomOptions): U
 
       const idx = y * current.width + x
       if (current.cells[idx] === c || current.pending.has(idx)) return
-      if (wsRef.current?.readyState !== WebSocket.OPEN) return
+      if (!socketRef.current?.isOpen()) return
 
       const now = Date.now()
       const token = consumePaintToken(paintBucketRef.current, now, paintRate(Math.max(1, current.players)))

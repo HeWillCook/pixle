@@ -12,6 +12,9 @@ This log is chronological, so older entries describe rules that later changed. W
   bonus (0–500) paid in proportion to the match. No speed component, no player "Ask" grades. Ties go to the earlier start.
 - **Party:** hosted rooms only (no always-on public board), co-op only (team mode is dormant in the code), click-and-drag
   painting with a per-painter token bucket, no score: the round ends when Haiku guesses the word.
+- **Build Battle** (added 2026-12-21, not yet deployed): a second Party game.
+  One theme, a private canvas each, then rate everyone else's drawings one at a time. No AI and no integrations. See the
+  2026-12-21 entry at the bottom.
 - **Players:** server-written usernames (unique), a first-sign-in tour, player stats, galleries and top-3 medals at day close
   (cron, 00:10 UTC).
 
@@ -58,6 +61,11 @@ A daily solo pixel-art challenge judged by an AI, with the live shared canvas re
 | 2026-11-17 | Pivot the main feature to daily mode: one shared prompt, one 5-minute attempt, best grade kept, every attempt ranked; sign-in required to play | A focused solo game is more fun and reviewers can test it alone. Score is 0–1000: fit×5 + recognition×4 + speed. |
 | 2026-11-21 | Party cooldown 250 ms × painters, capped at 1.5 s (2 painters 0.5 s, 4 painters 1 s, 6 or more 1.5 s; alone stays instant) | 1 s × painters made drawing with a friend feel broken: two painters got 2 s per pixel, so a five-minute round gave each of them at most 150 pixels and nothing recognisable. The palette now says why ("Sharing the brush: one pixel every 0.5s each") and the active swatch drains while the brush recharges |
 | 2026-11-21 | Rebrand to "Pixle" (prose "Pixle", lowercase "pixle" wordmark, no punctuation): GitHub repo renamed to HeWillCook/pixle, subdomain moved to pixle.app.space, new hanging-sign logo with a cyan pixel as the i's dot | A Wordle-family "-le" name says "daily puzzle" at a glance. Plain spelling survives typing and search (pix.le reads as a URL, pixLe as a typo). GitHub redirects the old repo; the DeepSpace source claim keeps the label hewillcook/pixel-party, which deploys never re-check (the CLI reads the remote only for an unclaimed app). pixel-party.app.space stops serving at the rename deploy and stays reserved for us for 30 days |
+| 2026-12-21 | Build Battle: a second Party game, no AI. Same theme for all, one private 32×32 canvas each, then 1–5 ratings on one unsigned drawing at a time; best average wins, ties share a place, no self-votes | Friends judging friends is the fun part, and it costs nothing to run (no integration calls, so no budget to guard) |
+| 2026-12-21 | Its own `BattleRoom` Durable Object on the platform's `BaseRoom`, not a flag inside `PixelRoom` or records | The server must keep canvases secret, drop names from the ballot, reject self-votes and move phases on alarms. Public-read records can't hide a canvas; `PixelRoom` is one shared grid |
+| 2026-12-21 | Canvases sync as the whole grid (throttled to 150 ms, persisted at most every 250 ms) | One writer per canvas, so there is nothing to merge; undo, redo and reconnect are just "send it again" |
+| 2026-12-21 | Battle rooms reuse the `rooms` collection, join codes, auth and the `/api/pixel/:code/ws` route (dispatched by the record's mode) | One open-games list and one link format; no second lobby to build |
+| 2026-12-21 | Our own rating words (Scribble, Meh, Nice, Great, Masterpiece) and our own theme list | Same idea as the block game's build battles, without borrowing its wording |
 
 ## DeepSpace features: planned use
 
@@ -677,3 +685,19 @@ The fake judge is selected by default in dev and tests so those runs make no pai
 - **Paint first, sign in to submit:** signed out, the porch easel opens `GuestDaily`: today's prompt from the new public, AI-free `GET /api/daily/prompt`, a local 5:00 clock, no peeks or judging, the sketch kept in localStorage per UTC day (`guestSketch.ts`). Submit opens sign-in. Back on the porch signed in, with today's attempt not started, the easel reads "Get Haiku's verdict": the normal `start()`, the sketch onto the board, the normal `submit()`. An attempt already started or ended drops the sketch. Tradeoff accepted: guests can see today's prompt and practise before the clock that counts.
 - **AI cap 1,000 → 2,000 calls/day:** a Daily uses ~6 calls (two judgements × two calls, two peeks), so ~330 Dailies/day. Measured cost ~$0.00034/call (`deepspace app usage`: 472 calls, $0.16 over 30 days); a maxed day is ~$0.68 against 443 free credits ($4.43).
 - **Checks:** `npm run verify` passes; offline Playwright daily + porch 149 passed, 29 skipped; guest view and sign-in card checked by screenshot at 1440 and 375. Not covered by an automated test: the post-sign-in verdict hand-off (needs real OAuth).
+
+### 2026-12-21 — Build Battle
+
+- **Flow:** lobby (host picks 1:30 / 3:00 / 5:00, at least 2 painters, cap 100) → building (early finish once everyone
+  present is done; latecomers get a canvas) → voting (20 s a drawing, moves on 1.2 s after the last vote; blank canvases
+  are left off) → results → rematch in the same room. The host, or anyone if the host has left, starts; the host can call
+  time, skip a drawing or close the room. Idle lobby and results screens close after 30 minutes.
+- **Code:** rules in `src/game/battle/` (pure, unit-tested), room in `src/server/battle-room.ts`, UI in
+  `src/components/battle/`. The co-op room page was split so both games share the top bar, lobby seats, board sizing,
+  camera registration and exit (`src/components/rooms/`), and both hooks share one socket (`src/hooks/roomSocket.ts`).
+- **Verified:** `npm run verify` steps pass (type-check, lint, 792 unit tests, build); offline Playwright 264 passed, 44
+  gated; three browsers played a full battle, a rematch and a mid-build reload against a local worker with real Durable
+  Objects (1980×1240@2x, 1440×900, 390×844@2x; no page or console errors), with locally faked sign-in.
+- **Not verified:** real DeepSpace sign-in, `deepspace test run`, production, and a large room. No cross-family review.
+- **Limits:** battle results are not counted in player stats and are not saved to galleries. Voting takes up to 20 s per
+  drawing, so a very large room votes for a long time (100 painters is about 33 minutes).

@@ -11,11 +11,22 @@ import type { Hono } from 'hono'
 import type { VerifyResult } from 'deepspace/worker'
 import type { AppContext, Env } from '../../worker.js'
 import { createServerTools } from './server-tools'
-import { openRooms } from './rooms'
+import { findRoom, joinCodePattern, openRooms } from './rooms'
 
 type ResolveAuth = (req: Request, env: Env) => Promise<VerifyResult | null>
 
 export function registerPartyRoutes(app: Hono<AppContext>, resolveAuth: ResolveAuth): void {
+  // A shared link only carries the code, and the page needs the mode before it opens a socket.
+  // Knowing the code already lets you in, so the mode is nothing more than the code reveals.
+  app.get('/api/party/rooms/:joinCode', async (c) => {
+    const code = c.req.param('joinCode')
+    if (!joinCodePattern.test(code)) return c.json({ error: 'Room not found' }, 404)
+    const result = await findRoom(createServerTools(c.env), code)
+    if (!result.success) return c.json({ error: 'Could not read rooms' }, 503)
+    if (!result.data) return c.json({ error: 'Room not found' }, 404)
+    return c.json({ mode: result.data.data.mode })
+  })
+
   app.get('/api/party/rooms', async (c) => {
     // Identity is optional here: the list is public, but it decides which codes come back.
     const auth = await resolveAuth(c.req.raw, c.env)

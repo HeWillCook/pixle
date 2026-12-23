@@ -49,6 +49,7 @@ import {
 } from './src/server/http-routes.js'
 import { registerRealtimeRoutes } from './src/server/realtime-routes.js'
 export { PixelRoom } from './src/server/pixel-room.js'
+export { BattleRoom } from './src/server/battle-room.js'
 export { BudgetRoom } from './src/server/budget-room.js'
 export { DailyRoom } from './src/server/daily-room.js'
 
@@ -61,6 +62,7 @@ export const __DO_MANIFEST__ = [
   { binding: 'CRON_ROOMS', className: 'AppCronRoom', sqlite: true },
   { binding: 'JOB_ROOMS', className: 'AppJobRoom', sqlite: true },
   { binding: 'PIXEL_ROOMS', className: 'PixelRoom', sqlite: true },
+  { binding: 'BATTLE_ROOMS', className: 'BattleRoom', sqlite: true },
   { binding: 'BUDGET_ROOMS', className: 'BudgetRoom', sqlite: true },
   { binding: 'DAILY_ROOMS', className: 'DailyRoom', sqlite: true },
 ] as const satisfies DOManifest

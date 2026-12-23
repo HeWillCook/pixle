@@ -1,9 +1,11 @@
 import type { ActionResult } from 'deepspace/worker'
 import type { ServerTools } from './server-tools'
 
+export type RoomMode = 'coop' | 'team' | 'battle'
+
 export type RoomData = Record<string, unknown> & {
   name: string
-  mode: 'coop' | 'team'
+  mode: RoomMode
   visibility: 'public' | 'private'
   joinCode: string
   hostId: string
@@ -51,7 +53,7 @@ export interface OpenRoomSummary {
   name: string
   /** The host's user id, so the lobby can offer its own host controls. */
   hostId: string
-  mode: 'coop' | 'team'
+  mode: RoomMode
   status: RoomData['status']
   playerCount: number
   visibility: 'public' | 'private'
@@ -66,7 +68,7 @@ export async function openRooms(tools: ServerTools, viewerId: string | null): Pr
     .filter(record => {
       const data = record.data as Partial<RoomData>
       // Closed rooms are gone, and a room with no host can never be started: it is not a game.
-      // Co-op is the only mode for now: an old team room is not listed.
+      // Team mode is dormant: an old team room is not listed.
       return data.status !== 'closed' && data.mode !== 'team' && typeof data.hostId === 'string' && data.hostId !== ''
     })
     .sort((left, right) => Number(right.data.lastActiveAt ?? 0) - Number(left.data.lastActiveAt ?? 0))
@@ -78,7 +80,7 @@ export async function openRooms(tools: ServerTools, viewerId: string | null): Pr
         id: record.recordId,
         name: typeof data.name === 'string' ? data.name : 'Studio room',
         hostId: data.hostId,
-        mode: data.mode === 'team' ? 'team' as const : 'coop' as const,
+        mode: data.mode === 'battle' ? 'battle' as const : 'coop' as const,
         status: data.status,
         playerCount: typeof data.playerCount === 'number' ? data.playerCount : 0,
         visibility: data.visibility === 'private' ? 'private' as const : 'public' as const,

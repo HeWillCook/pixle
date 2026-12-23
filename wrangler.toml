@@ -49,6 +49,10 @@ new_sqlite_classes = ["BudgetRoom"]
 tag = "v4"
 new_sqlite_classes = ["DailyRoom"]
 
+[[migrations]]
+tag = "v5"
+new_sqlite_classes = ["BattleRoom"]
+
 [durable_objects]
 bindings = [
   { name = "RECORD_ROOMS", class_name = "AppRecordRoom" },
@@ -58,6 +62,7 @@ bindings = [
   { name = "CRON_ROOMS", class_name = "AppCronRoom" },
   { name = "JOB_ROOMS", class_name = "AppJobRoom" },
   { name = "PIXEL_ROOMS", class_name = "PixelRoom" },
+  { name = "BATTLE_ROOMS", class_name = "BattleRoom" },
   { name = "BUDGET_ROOMS", class_name = "BudgetRoom" },
   { name = "DAILY_ROOMS", class_name = "DailyRoom" },
 ]

@@ -8,6 +8,8 @@ export interface RoomSummary {
   players: number
   roundState: string | undefined
   word: string | undefined
+  /** A build battle's theme is no secret, so the easel shows no hidden-word blanks for it. */
+  mode?: 'battle'
 }
 
 /**

@@ -1,0 +1,224 @@
+/* Build battle: the faces the board takes (ballot, podium) and the bar under it. */
+
+.battle-rules {
+  margin: 0;
+  font-size: 18px;
+}
+
+.battle-times {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.battle-times__option {
+  min-width: 56px;
+  padding: 4px 10px;
+  border: 2px solid #614052;
+  background: #fff0cc;
+  color: #392a45;
+  font-size: 18px;
+  cursor: pointer;
+}
+.battle-times__option[aria-pressed='true'] {
+  background: #d86a58;
+  color: #fff0cc;
+}
+
+.battle-ballot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.battle-ballot__drawing {
+  width: 100%;
+  height: 100%;
+}
+.battle-ballot__yours {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  margin: 0;
+  padding: 2px 10px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.battle-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 10px;
+  overflow-y: auto;
+  text-align: center;
+}
+.battle-results--empty {
+  justify-content: center;
+}
+.battle-results__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.battle-results__hero p,
+.battle-results__title {
+  margin: 0;
+}
+.battle-results__title {
+  font-size: 26px;
+  text-transform: uppercase;
+}
+.battle-results__big {
+  width: min(52%, 240px);
+  aspect-ratio: 1;
+  border: 4px solid #392a45;
+}
+.battle-results__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.battle-results__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 2px solid #c57d63;
+  background: #fff0cc;
+  color: #392a45;
+  font-size: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+.battle-results__row[aria-pressed='true'] {
+  border-color: #392a45;
+  background: #ffe29a;
+}
+.battle-results__place {
+  width: 2ch;
+}
+.battle-results__small {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 2px solid #392a45;
+}
+.battle-results__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.battle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 10px 14px;
+}
+.battle-bar p {
+  margin: 0;
+  font-size: 20px;
+}
+.battle-bar__rate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 96px;
+  padding: 6px 10px;
+  border: 3px solid #392a45;
+  box-shadow: 0 3px 0 #392a45;
+  color: #392a45;
+  font-size: 20px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.battle-bar__rate[data-rating='1'] { background: #e8b4a0; }
+.battle-bar__rate[data-rating='2'] { background: #ecd4b0; }
+.battle-bar__rate[data-rating='3'] { background: #ffe29a; }
+.battle-bar__rate[data-rating='4'] { background: #c9dcae; }
+.battle-bar__rate[data-rating='5'] { background: #a2c1ae; }
+.battle-bar__rate[aria-pressed='true'] {
+  transform: translateY(3px);
+  box-shadow: none;
+  outline: 3px solid #fff0cc;
+}
+.battle-bar__rate:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.room-play .battle-note {
+  padding: 10px 12px;
+  background: #fff0cc;
+  color: #392a45;
+  border: 3px solid #614052;
+  font-size: 18px;
+  line-height: 1.15;
+}
+
+@media (max-width: 767px) {
+  .battle-bar {
+    gap: 4px;
+    padding: 6px;
+  }
+  /* The five ratings are one scale: keep them on one line. */
+  .battle-bar--rating {
+    flex-wrap: nowrap;
+    gap: 3px;
+    width: 100%;
+    padding: 6px 4px;
+  }
+  .battle-bar__rate {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 6px 0;
+    font-size: 13px;
+  }
+
+  /* The winner sits beside their name, so the rest of the ranking is on screen too. */
+  .battle-results {
+    gap: 6px;
+    padding: 6px;
+  }
+  .battle-results__hero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 10px;
+    align-content: start;
+    text-align: left;
+  }
+  .battle-results__hero p {
+    grid-column: 2;
+  }
+  .battle-results__big {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    width: 104px;
+  }
+  .battle-results__title {
+    font-size: 20px;
+  }
+  .battle-results__row {
+    padding: 2px 6px;
+    font-size: 16px;
+  }
+  .battle-results__small {
+    width: 28px;
+    height: 28px;
+  }
+}

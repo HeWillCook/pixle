@@ -1,6 +1,6 @@
 export interface PlayersPanelProps {
   players: number
-  roster: { userId: string; name: string }[]
+  roster: { userId: string; name: string; done?: boolean }[]
   watching: number
   hostId?: string
   youId?: string | null
@@ -22,10 +22,11 @@ export function PlayersPanel({ players, roster, watching, hostId, youId }: Playe
         <p key={player.userId} data-testid="roster-row" className="my-1 flex items-baseline gap-1.5 text-foreground">
           <span aria-hidden="true" className="text-[var(--sunset-3)]">•</span>
           <span className="truncate uppercase">{player.name}</span>
-          {(player.userId === hostId || player.userId === youId) && (
+          {(player.userId === hostId || player.userId === youId || player.done) && (
             <span className="roster-tags">
               {player.userId === hostId && <span className="roster-tag">host</span>}
               {player.userId === youId && <span className="roster-tag roster-tag--you">you</span>}
+              {player.done && <span className="roster-tag">done</span>}
             </span>
           )}
         </p>

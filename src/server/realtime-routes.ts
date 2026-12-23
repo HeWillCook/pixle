@@ -71,7 +71,9 @@ export function registerRealtimeRoutes(app: Hono<AppContext>): void {
     request.headers.set('X-Room-Mode', room.data.mode)
     request.headers.set('X-Room-Host', room.data.hostId)
     request.headers.set('X-Room-Spectate', String(spectate))
-    return context.env.PIXEL_ROOMS.get(context.env.PIXEL_ROOMS.idFromName(room.recordId)).fetch(request)
+    // Each mode has its own Durable Object class; the record says which, never the caller.
+    const rooms = room.data.mode === 'battle' ? context.env.BATTLE_ROOMS : context.env.PIXEL_ROOMS
+    return rooms.get(rooms.idFromName(room.recordId)).fetch(request)
   })
 
   app.get(
