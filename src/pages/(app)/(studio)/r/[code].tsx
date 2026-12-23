@@ -1,67 +1,42 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useParams } from 'react-router-dom'
 import {
   useAuthProfileReady,
   usePresenceRoom,
   useQuery,
   useUserLookup,
 } from 'deepspace'
-import {
-  AlertCircle,
-  ArrowLeft,
-  ChevronDown,
-  Clock,
-  Copy,
-  Eye,
-  FastForward,
-  LogIn,
-  Trash2,
-  Trophy,
-  Users,
-  WifiOff,
-} from 'lucide-react'
+import { AlertCircle, Clock, Eye, FastForward, LogIn, Trophy, Users, WifiOff } from 'lucide-react'
 import { AskAiButton } from '../../../../components/game/AskAiButton'
 import { CanvasThumb } from '../../../../components/game/CanvasThumb'
-import { DeleteRoomDialog } from '../../../../components/game/DeleteRoomButton'
-import { InvitePlank, useCopyLink } from '../../../../components/game/InvitePlank'
-import { MuteButton } from '../../../../components/game/MuteButton'
+import { InvitePlank } from '../../../../components/game/InvitePlank'
+import { PlayersPanel } from '../../../../components/game/PlayersPanel'
+import { BattleRoom } from '../../../../components/battle/BattleRoom'
+import { LobbyStools } from '../../../../components/rooms/LobbyStools'
+import { RoomErrorFace } from '../../../../components/rooms/RoomErrorFace'
+import { RoomHostMenu, RoomTopBar } from '../../../../components/rooms/RoomTopBar'
+import { useRoomBoard } from '../../../../components/rooms/useRoomBoard'
+import { useRoomExit } from '../../../../components/rooms/useRoomExit'
+import { useRoomMode } from '../../../../components/rooms/useRoomMode'
+import { Button } from '../../../../components/ui'
 import { PainterTray } from '../../../../components/game/PainterTray'
 import { Palette } from '../../../../components/game/Palette'
 import { PixelCanvas } from '../../../../components/game/PixelCanvas'
 import { PlayerCursors } from '../../../../components/game/PlayerCursors'
-import { orderRoster, PlayersPanel } from '../../../../components/game/PlayersPanel'
 import { ToolBar } from '../../../../components/game/ToolBar'
 import { useGameSounds } from '../../../../components/game/useGameSounds'
 import { CriticBubble } from '../../../../components/play/CriticBubble'
 import { HaikuStrip } from '../../../../components/play/HaikuStrip'
 import { PlayLayout } from '../../../../components/play/PlayLayout'
 import '../../../../components/play/room-play.css'
-import { StudioSprite } from '../../../../components/play/StudioSprite'
 import { RoomSignInSlip } from '../../../../components/studio/RoomSignInSlip'
 import { useStudioWorld } from '../../../../components/studio/StudioWorld'
-import { requestVerticalSceneTransition } from '../../../../components/porch/VerticalSceneTransition'
-import {
-  isPrimaryClick,
-  SCENE_NAV_EVENT,
-  type SceneNavKind,
-} from '../../../../components/porch/returnFlag'
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '../../../../components/ui'
 import { roomAccessView, type RejectMsg } from '../../../../game/client-state'
 import { MODES } from '../../../../game/config'
 import { contributorLabel } from '../../../../game/contributor-label'
 import { PARTY_TOOLS, pickAt, type Tool } from '../../../../game/tools'
-import { boardCellSize } from '../../../../game/board-size'
 import { usePixelRoom } from '../../../../hooks/usePixelRoom'
 import { useToolShortcuts } from '../../../../hooks/useToolShortcuts'
-import { untransformedRect, useSceneRegistration } from '../../../../scene/registration'
-import { studioSprites } from '../../../../scene/studio/sprites'
 import { Username } from '../../../../components/profile/Username'
 
 interface RoomRecord {
@@ -83,15 +58,6 @@ interface RoundRecord {
   contributorIds?: string[]
   finalGuesses?: string[]
 }
-
-// The panels around the board that slide out from behind it as the camera lands (and back in as it leaves).
-const PANEL_SELECTOR = '.play-layout__top > *, .play-layout__left > *, .play-layout__haiku > *, .play-layout__right > *, .play-layout__bottom > *'
-
-// Vertical chrome around the board (excluding PixelCanvas's own 20px inset), as a gap under the tray: the tray tucks under the easel foot, so the free height is the window minus the room's top,
-// the tray's true height, less 13px. Calibrated so the settled boards keep the sizes they have always had (448 at 1280x720, 480 at 1366x768,
-// 576 at 1440x900), now that the tray height is measured truthfully while the camera moves.
-const EASEL_AND_TRAY_GAP_PX = -13
-const EASEL_HORIZONTAL_CHROME_PX = 40
 
 function formatTimer(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000))
@@ -128,33 +94,7 @@ function rejectMessage(reject: RejectMsg | null, now: number): string | null {
   }
 }
 
-function InviteBadge({ code }: { code: string }) {
-  const { label, copy } = useCopyLink(code)
-  return (
-    <div className="room-invite-ticket">
-      <span
-        data-testid="room-code"
-        className="room-invite-ticket__code uppercase"
-        aria-label={`Room code ${code}`}
-      >
-        {code}
-      </span>
-      <button
-        type="button"
-        className="room-invite-ticket__copy inline-flex cursor-pointer items-center gap-1.5 text-base uppercase"
-        data-testid="copy-room-link"
-        onClick={() => void copy()}
-      >
-        <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span aria-live="polite">{label}</span>
-      </button>
-    </div>
-  )
-}
-
-export default function RoomPage() {
-  const { code = '' } = useParams<{ code: string }>()
-  const joinCode = code.trim().toUpperCase()
+function CoopRoom({ joinCode }: { joinCode: string }) {
 
   const { isSignedIn, user } = useAuthProfileReady({ requireUser: false })
   const { getName } = useUserLookup()
@@ -184,7 +124,6 @@ export default function RoomPage() {
   const world = useStudioWorld()
   // Signing in is a slip pinned to the room's ticket on the easel (the studio layout owns whether it is open).
   const { signInOpen: showAuthModal, setSignInOpen: setShowAuthModal } = world
-  const [deleteOpen, setDeleteOpen] = useState(false)
   const [dismissedOverlayRoundId, setDismissedOverlayRoundId] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
   const askingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -192,24 +131,6 @@ export default function RoomPage() {
   const lastPresenceSentRef = useRef<number>(0)
   const trailingCursorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const overlayDialogRef = useRef<HTMLDivElement | null>(null)
-
-  const minBoardRef = useRef(0)
-  minBoardRef.current = world.minBoardPx ?? 0
-  // The room's own slide (see `roomShift`) is not part of the space above the board.
-  const shiftXRef = useRef(0)
-  const shiftYRef = useRef(0)
-  shiftXRef.current = world.roomShift.x
-  shiftYRef.current = world.roomShift.y
-  const roomPageRef = useRef<HTMLDivElement | null>(null)
-  const headerRef = useRef<HTMLDivElement | null>(null)
-  const centerColRef = useRef<HTMLDivElement | null>(null)
-  const roundBarWrapRef = useRef<HTMLDivElement | null>(null)
-  const canvasSlotRef = useRef<HTMLDivElement | null>(null)
-  const paletteWrapRef = useRef<HTMLDivElement | null>(null)
-  const [availBox, setAvailBox] = useState<{ width: number; height: number }>({
-    width: 600,
-    height: 600,
-  })
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -267,56 +188,6 @@ export default function RoomPage() {
   const roundPlaying = state.round?.state === 'playing'
   const canDraw = Boolean(state.you.userId) && Boolean(roundPlaying)
   const friendlyReject = rejectMessage(state.lastReject, now)
-
-  useLayoutEffect(() => {
-    const measure = () => {
-      const col = centerColRef.current
-      if (!col) return
-      const colWidth = col.clientWidth || Math.max(280, window.innerWidth - 32)
-      const availWidth = Math.max(200, colWidth - EASEL_HORIZONTAL_CHROME_PX)
-      const slot = canvasSlotRef.current
-      // The app shell locks document scrolling; main is the sole scroll container.
-      // Measured with the registration's transform lifted: mid-move the room is scaled onto the easel, and a
-      // scaled rect would shrink the board (and re-scale the whole assembly) in the middle of the camera move.
-      const topOffset = slot
-        ? untransformedRect(slot).y + (slot.closest('main')?.scrollTop ?? 0) - shiftYRef.current
-        : 120
-      // The tray is a panel with a transform of its own while the camera moves, which lifting the root's does not undo: its layout
-      // height (`offsetHeight`) ignores every transform.
-      const paletteH = paletteWrapRef.current?.offsetHeight ?? 104
-      const wide = window.innerWidth >= 768
-      // The board is normally capped at 596px; a big screen asks for more (see `minBoardPx`) so the scene behind the room
-      // reaches every edge, as far as the space around the board allows.
-      const wanted = Math.max(596, Math.ceil(minBoardRef.current / 32) * 32 + 20)
-      const availHeight = wide
-        ? Math.min(wanted, Math.max(200, window.innerHeight - topOffset - paletteH - EASEL_AND_TRAY_GAP_PX))
-        : Math.max(288, availWidth)
-      setAvailBox((prev) =>
-        prev.width === availWidth && prev.height === availHeight
-          ? prev
-          : { width: availWidth, height: availHeight },
-      )
-    }
-
-    measure()
-    const ro = new ResizeObserver(measure)
-    if (roomPageRef.current) ro.observe(roomPageRef.current)
-    if (centerColRef.current) ro.observe(centerColRef.current)
-    if (headerRef.current) ro.observe(headerRef.current)
-    if (paletteWrapRef.current) ro.observe(paletteWrapRef.current)
-    window.addEventListener('resize', measure)
-    return () => {
-      ro.disconnect()
-      window.removeEventListener('resize', measure)
-    }
-  }, [
-    state.snapshotLoaded,
-    state.round?.state,
-    isSpectator,
-    sessionExpired,
-    roomDoc?.data.name,
-    world.minBoardPx,
-  ])
 
   const handleHoverCell = useCallback(
     (cell: { x: number; y: number } | null) => {
@@ -456,87 +327,13 @@ export default function RoomPage() {
     }
   }, [showOverlay])
 
-  const navigate = useNavigate()
-  const { setBoardRect, setSummary } = world
-  // Room -> studio: the camera pulls back out of the easel with the room still registered to it, then the studio
-  // takes over. Browser back is the same move: block the pop, play it, and let it through when it lands.
-  // `exitingRef` is the exit being under way (a second Back or click during it is swallowed); `landingRef` is set only for the one
-  // navigation that finishes it, which the blocker must let through.
-  const exitingRef = useRef(false)
-  const landingRef = useRef(false)
-  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    !landingRef.current && currentLocation.pathname.startsWith('/r/') && nextLocation.pathname === '/party')
-  const leavingUpRef = useRef(false)
-
-  const goStudio = useCallback(() => {
-    if (exitingRef.current) return
-    exitingRef.current = true
-    world.leave('/party', () => { landingRef.current = true })
-  }, [world])
-
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    blocker.reset()
-    goStudio()
-  }, [blocker, goStudio])
-
-  const onRoomExitClick = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
-    if (!isPrimaryClick(event)) return
-    event.preventDefault()
-    goStudio()
-  }, [goStudio])
-
-  // Room -> porch / scores / gallery / settings: rise through the floor to /home first,
-  // then let the porch chain into its own zoom (no hard cut).
-  const goUpstairsFromRoom = useCallback((kind: Exclude<SceneNavKind, 'party'>, path: string) => {
-    if (leavingUpRef.current) return
-    leavingUpRef.current = true
-    const followup = kind === 'porch' ? undefined : { kind, path }
-    if (requestVerticalSceneTransition({ source: 'room', target: 'porch', direction: 'up', path: '/home', ...(followup ? { followup } : {}) })) return
-    navigate(kind === 'porch' ? path : '/home')
-  }, [navigate])
-
-  useEffect(() => {
-    const onSceneNav = (event: Event) => {
-      const detail = (event as CustomEvent<{ kind: SceneNavKind; path: string }>).detail
-      if (!detail || detail.kind === 'signin') return
-      event.preventDefault()
-      if (detail.kind === 'party') {
-        goStudio()
-        return
-      }
-      goUpstairsFromRoom(detail.kind, detail.path)
-    }
-    window.addEventListener(SCENE_NAV_EVENT, onSceneNav)
-    return () => window.removeEventListener(SCENE_NAV_EVENT, onSceneNav)
-  }, [goStudio, goUpstairsFromRoom])
-
-  // The room's board is the object the studio camera lands on. Report where it settles (layout rect, transforms
-  // ignored) and keep it current as the layout changes.
-  const registerRef = useRef<HTMLDivElement>(null)
-  const boardRef = useRef<HTMLDivElement>(null)
-  useSceneRegistration({ host: world.hostRef, root: registerRef, anchor: boardRef, focus: world.focus, active: world.phase !== 'active', panelSelector: PANEL_SELECTOR })
-  const reportBoard = useCallback(() => {
-    const board = boardRef.current
-    if (!board) return
-    // Reported without the room's own slide: the studio decides the slide from this rect.
-    const rect = untransformedRect(board)
-    setBoardRect({ ...rect, x: rect.x - shiftXRef.current, y: rect.y - shiftYRef.current })
-  }, [setBoardRect])
-  // Every commit, not only on resizes: the connecting layout turning into the lobby face moves the board without
-  // resizing it, and a stale rect leaves the studio camera (and the exit that starts from it) a few pixels off.
-  useLayoutEffect(() => { reportBoard() })
-  useLayoutEffect(() => {
-    const board = boardRef.current
-    const layout = registerRef.current
-    if (!board) return
-    const observer = new ResizeObserver(reportBoard)
-    observer.observe(board)
-    if (layout) observer.observe(layout)
-    window.addEventListener('resize', reportBoard)
-    return () => { observer.disconnect(); window.removeEventListener('resize', reportBoard) }
-  }, [reportBoard])
-  useEffect(() => () => setBoardRect(null), [setBoardRect])
+  const { onRoomExitClick } = useRoomExit()
+  const { setSummary } = world
+  const { pageRef, headerRef, centerColRef, canvasSlotRef, trayRef, registerRef, boardRef, availBox, boardPx, pageStyle } = useRoomBoard({
+    layoutKey: `${state.snapshotLoaded}|${state.round?.state}|${isSpectator}|${sessionExpired}|${roomDoc?.data.name}`,
+    cols: state.width || 32,
+    rows: state.height || 32,
+  })
 
   // The easel's HUD and word line show these (the board itself is this page's own canvas).
   useEffect(() => {
@@ -546,13 +343,6 @@ export default function RoomPage() {
 
   const accessView = roomAccessView(state)
   const loading = accessView === 'loading'
-  const boardPx = boardCellSize({
-    availWidth: Math.max(0, availBox.width - 20),
-    availHeight: Math.max(0, availBox.height - 20),
-    cols: state.width || 32,
-    rows: state.height || 32,
-  }) * (state.width || 32)
-
   const customRoomName =
     roomDoc?.data.name &&
     roomDoc.data.name.trim() !== '' &&
@@ -562,14 +352,13 @@ export default function RoomPage() {
 
   const hostName = (roomDoc?.data.hostId && (roomDoc.data.hostId === user?.id ? 'You' : getName(roomDoc.data.hostId))) || 'The host'
   const effectiveCode = roomDoc?.data.joinCode ?? joinCode
-  const inviteTicket = <InviteBadge code={effectiveCode} />
 
   const showIntermissionNext = canStart && state.round?.state === 'intermission'
   const showPlayingSkip =
     canStart && (state.round?.state === 'playing' || state.round?.state === 'paused')
 
   const roomControls = (
-    <div className="flex items-center gap-2 text-base">
+    <>
       {showIntermissionNext && (
         <Button
           type="button"
@@ -583,55 +372,9 @@ export default function RoomPage() {
           New game
         </Button>
       )}
-      {isHost && (
-        <>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  data-testid="host-menu-button"
-                  className="pp-chip h-8 gap-1 px-2.5 text-base uppercase text-foreground hover:bg-secondary"
-                >
-                  Host
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-                </Button>
-              }
-            />
-            <DropdownMenuContent side="bottom" align="end" sideOffset={6} className="min-w-[10.5rem]">
-              {showPlayingSkip && (
-                <>
-                  <DropdownMenuItem
-                    data-testid="host-next-button"
-                    onClick={next}
-                    className="cursor-pointer gap-2 text-base uppercase"
-                  >
-                    <FastForward className="h-3.5 w-3.5 text-[var(--sunset-1)]" aria-hidden />
-                    Skip round
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                </>
-              )}
-              <DropdownMenuItem
-                variant="destructive"
-                data-testid="delete-room-button"
-                onClick={() => setDeleteOpen(true)}
-                className="pp-danger cursor-pointer gap-2 text-base uppercase"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                Pack up
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <DeleteRoomDialog joinCode={joinCode} open={deleteOpen} onOpenChange={setDeleteOpen} />
-        </>
-      )}
-      <MuteButton muted={muted} onToggle={toggleMute} />
-    </div>
+      {isHost && <RoomHostMenu joinCode={joinCode} skip={showPlayingSkip ? { label: 'Skip round', onClick: next } : undefined} />}
+    </>
   )
-
 
   // --- What is on the easel when it is not (yet) a live board: connecting, a closed door, the waiting room. ---
   const loadingFace = (
@@ -641,137 +384,20 @@ export default function RoomPage() {
   )
 
   const errorFace = state.connectError ? (
-    <>
-        {state.connectError === 'unauthorized' && (
-          <div
-            data-testid="room-error-unauthorized"
-            className="room-board__card flex flex-col items-center gap-4 text-center"
-          >
-            <div className="pp-chip flex items-center justify-center p-2">
-              <StudioSprite sprite={studioSprites.errorLocked} scale={3} />
-            </div>
-            <div className="space-y-1">
-              <h1 className="text-2xl uppercase text-[var(--sunset-2)]">
-                Private Studio Room — Sign In Required
-              </h1>
-              <p className="text-base text-muted-foreground">
-                Invite room <span className="text-[var(--sunset-1)]">{joinCode}</span> is locked behind the studio door.
-                Sign in with your account to pull up a stool.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <Button
-                type="button"
-                data-testid="room-error-sign-in"
-                onClick={() => setShowAuthModal(true)}
-                className="pp-btn px-5 text-lg uppercase"
-              >
-                <LogIn className="mr-2 h-4 w-4" aria-hidden />
-                Sign in to join
-              </Button>
-              <Link
-                to="/party"
-                data-testid="room-exit"
-                onClick={onRoomExitClick}
-                className="pp-chip inline-flex h-10 items-center justify-center gap-1.5 px-4 text-base uppercase hover:bg-secondary"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden />
-                Back to the studio
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {state.connectError === 'not_found' && (
-          <div
-            data-testid="room-error-not-found"
-            className="room-board__card flex flex-col items-center gap-4 text-center"
-          >
-            <div className="pp-chip flex items-center justify-center p-2">
-              <StudioSprite sprite={studioSprites.errorNotFound} scale={3} />
-            </div>
-            <div className="space-y-1">
-              <h1 className="text-2xl uppercase text-[var(--sunset-2)]">
-                Easel Not Found
-              </h1>
-              <p className="text-base text-muted-foreground">
-                No studio easel exists for code <span className="text-[var(--sunset-3)]">{joinCode}</span>.
-                Check the ticket code or head back to the studio.
-              </p>
-            </div>
-            <Link
-              to="/party"
-              data-testid="room-exit"
-              onClick={onRoomExitClick}
-              className="pp-btn inline-flex h-10 items-center justify-center gap-1.5 px-5 text-lg uppercase"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-              Back to the studio
-            </Link>
-          </div>
-        )}
-
-        {state.connectError === 'closed' && (
-          <div
-            data-testid="room-error-closed"
-            className="room-board__card flex flex-col items-center gap-4 text-center"
-          >
-            <div className="pp-chip flex items-center justify-center p-2">
-              <StudioSprite sprite={studioSprites.errorClosed} scale={3} />
-            </div>
-            <div className="space-y-1">
-              <h1 className="text-2xl uppercase text-[var(--sunset-2)]">
-                {state.closedByHost ? `${hostName} packed up this room` : 'This Room Has Closed'}
-              </h1>
-              <p className="text-base text-muted-foreground">
-                Room <span className="text-[var(--sunset-1)]">{joinCode}</span> is gone. Head
-                back to the studio to join another easel or set up a new one.
-              </p>
-            </div>
-            <Link
-              to="/party"
-              data-testid="room-exit"
-              onClick={onRoomExitClick}
-              className="pp-btn inline-flex h-10 items-center justify-center gap-1.5 px-5 text-lg uppercase"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-              Back to the studio
-            </Link>
-          </div>
-        )}
-
-    </>
+    <RoomErrorFace
+      error={state.connectError}
+      joinCode={joinCode}
+      closedByHost={Boolean(state.closedByHost)}
+      hostName={hostName}
+      onSignIn={() => setShowAuthModal(true)}
+      onExit={onRoomExitClick}
+    />
   ) : null
 
-  // The ticket stub above the easel, in every state: the way back, the invite code and link, the room's name, and the
-  // host's and sound controls. The room page starts below the nav (see `.room-play`), so none of it sits under it.
   const topBar = (
-    <div ref={headerRef} data-testid="room-top-bar" className="room-top-bar">
-      <span className="room-top-bar__pin" aria-hidden="true" />
-      <Link
-        to="/party"
-        data-testid="room-exit"
-        onClick={onRoomExitClick}
-        className="room-top-bar__exit pp-chip inline-flex items-center gap-1.5 text-base uppercase tracking-wider hover:bg-secondary"
-      >
-        <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
-        <span><span className="room-top-bar__exit-long">Back to the </span>studio</span>
-      </Link>
-      <div className="room-top-bar__who">
-        {inviteTicket}
-        {customRoomName ? (
-          <span data-testid="room-name" className="room-top-bar__name">
-            {customRoomName}
-          </span>
-        ) : (
-          <span className="room-top-bar__name">Studio room</span>
-        )}
-      </div>
-      <div className="room-top-bar__controls">{roomControls}</div>
-    </div>
+    <RoomTopBar barRef={headerRef} code={effectiveCode} name={customRoomName} onExit={onRoomExitClick} muted={muted} onToggleMute={toggleMute} controls={roomControls} />
   )
 
-  const rosterRows = orderRoster(state.roster, roomDoc?.data.hostId)
   const lobbyFace = (
     <div data-testid="room-lobby" className="room-lobby">
       <h1 className="room-lobby__title">{roomDoc?.data.name ?? 'Studio Waiting Area'}</h1>
@@ -800,25 +426,7 @@ export default function RoomPage() {
         </p>
       )}
 
-      <ul className="room-lobby-stools" aria-label="Connected players">
-        {rosterRows.map((player) => (
-          <li
-            key={player.userId}
-            data-testid="lobby-stool"
-            className="room-lobby-stool"
-          >
-            <span className="room-lobby-stool__sprite" aria-hidden="true">
-              <StudioSprite sprite={studioSprites.stool} scale={3} />
-            </span>
-            <span className="room-lobby-stool__name">{player.name}</span>
-            {(player.userId === roomDoc?.data.hostId || player.userId === state.you.userId) && (
-              <span className="room-lobby-stool__tags">
-                {[player.userId === roomDoc?.data.hostId && 'host', player.userId === state.you.userId && 'you'].filter(Boolean).join(' · ')}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+      <LobbyStools roster={state.roster} hostId={roomDoc?.data.hostId} youId={state.you.userId} />
     </div>
   )
 
@@ -867,7 +475,7 @@ export default function RoomPage() {
   )
 
   const promptSlot = (
-    <div ref={roundBarWrapRef} data-testid="round-bar" className="pp-panel play-prompt">
+    <div data-testid="round-bar" className="pp-panel play-prompt">
       <div className="flex w-full items-center justify-between gap-2">
         <span className="play-prompt__heading">Draw</span>
         {!state.connected && (
@@ -1163,7 +771,7 @@ export default function RoomPage() {
 
   const bottomSlot = (
     <PainterTray
-      trayRef={paletteWrapRef}
+      trayRef={trayRef}
       activeColor={activeColor}
       tool={tool}
       tools={
@@ -1206,14 +814,10 @@ export default function RoomPage() {
 
   return (
     <div
-      ref={roomPageRef}
+      ref={pageRef}
       data-testid="room-page"
       data-play-phase={world.phase}
-      style={{
-        // Wider than the usual 1400px when a big screen needs a bigger board (`minBoardPx`); the side panels stay beside it.
-        maxWidth: 1400 + Math.max(0, (world.minBoardPx ?? 0) - 600),
-        ...(world.roomShift.x || world.roomShift.y ? { translate: `${world.roomShift.x}px ${world.roomShift.y}px` } : {}),
-      }}
+      style={pageStyle}
       className={`room-play${playing ? '' : ' room-play--face'} mx-auto flex w-full flex-col px-3 py-1 sm:px-5`}
     >
       <div className="play-controls">
@@ -1238,4 +842,13 @@ export default function RoomPage() {
       <RoomSignInSlip open={showAuthModal} onClose={() => setShowAuthModal(false)} />
     </div>
   )
+}
+
+export default function RoomPage() {
+  const { code = '' } = useParams<{ code: string }>()
+  const joinCode = code.trim().toUpperCase()
+  const mode = useRoomMode(joinCode)
+  // A shared link does not say which kind of room it is; the two kinds speak different protocols.
+  if (mode === null) return null
+  return mode === 'battle' ? <BattleRoom key={joinCode} joinCode={joinCode} /> : <CoopRoom key={joinCode} joinCode={joinCode} />
 }

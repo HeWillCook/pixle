@@ -18,13 +18,14 @@ function harness(visibility = 'public', status = 'playing', members = ['host']) 
     idFromName: vi.fn(value => value),
     get: () => ({ fetch: vi.fn(async request => { forwarded = request; return new Response('ok') }) }),
   }
+  const battle = { idFromName: vi.fn(value => value), get: () => ({ fetch: vi.fn(async () => new Response('ok')) }) }
   const app = new Hono<AppContext>()
   registerRealtimeRoutes(app)
   const request = (path = 'custom-room', options = {}) => {
     const [code, search] = path.split('?')
-    return app.request(`/api/pixel/${code}/ws${search ? `?${search}` : ''}`, options, { PIXEL_ROOMS: namespace } as unknown as Env)
+    return app.request(`/api/pixel/${code}/ws${search ? `?${search}` : ''}`, options, { PIXEL_ROOMS: namespace, BATTLE_ROOMS: battle } as unknown as Env)
   }
-  return { ...memory, namespace, request, forwarded: () => forwarded }
+  return { ...memory, namespace, battle, request, forwarded: () => forwarded }
 }
 
 describe('PixelRoom route configuration', () => {
@@ -99,6 +100,14 @@ describe('PixelRoom route configuration', () => {
     verifyJwt.mockResolvedValue({ result: { userId: 'host', claims: {} } })
     expect((await test.request('aB2z?token=valid')).status).toBe(200)
     expect(test.forwarded()!.headers.get('X-Room-Mode')).toBe('coop')
+  })
+
+  it('sends a battle room to its own Durable Object class, and co-op never there', async () => {
+    const test = harness()
+    test.rows('rooms').get('record-id')!.mode = 'battle'
+    expect((await test.request('custom-room', { headers: { 'X-Room-Mode': 'coop' } })).status).toBe(200)
+    expect(test.battle.idFromName).toHaveBeenCalledWith('record-id')
+    expect(test.namespace.idFromName).not.toHaveBeenCalled()
   })
 
   it('rejects an invalid JWT on a public room', async () => {

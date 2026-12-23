@@ -579,14 +579,6 @@
   gap: calc(var(--px) * 0.75);
 }
 
-.studio-order-form__modes {
-  margin: calc(var(--px) * -0.2) 0 0;
-  font-size: calc(var(--px) * 2.3);
-  line-height: 1.1;
-  color: #8e5960;
-  text-align: right;
-}
-
 .studio-order-form__title {
   font-size: calc(var(--px) * 3.1);
   line-height: 1;
@@ -637,6 +629,13 @@
   line-height: 1;
   text-transform: uppercase;
   transition: background-color 120ms ease;
+}
+
+/* The picked game is filled in, not just outlined: it changes what the Conjure button makes. */
+.studio-mode-pick[aria-pressed='true'] {
+  border-color: #392a45;
+  background: #d86a58;
+  color: #fff0cc;
 }
 
 .studio-order-form__icon {

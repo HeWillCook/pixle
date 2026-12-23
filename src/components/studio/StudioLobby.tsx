@@ -67,7 +67,7 @@ export interface StudioRoomView {
 export interface StudioRoomItem {
   recordId: string
   name: string
-  mode: 'coop' | 'team'
+  mode: 'coop' | 'team' | 'battle'
   /** Null on a private room you have not joined: the lobby lists it, but never hands out its code. */
   joinCode: string | null
   hostId: string
@@ -84,6 +84,8 @@ export interface StudioLobbyProps {
   mutationsReady: boolean
   roomName: string
   visibility: 'public' | 'private'
+  mode: 'coop' | 'battle'
+  onModeChange: (value: 'coop' | 'battle') => void
   creating: boolean
   joinCodeInput: string
   joining: boolean
@@ -118,6 +120,8 @@ function CreateEaselForm({
   mutationsReady,
   roomName,
   visibility,
+  mode,
+  onModeChange,
   creating,
   onRoomNameChange,
   onVisibilityChange,
@@ -130,6 +134,8 @@ function CreateEaselForm({
   | 'mutationsReady'
   | 'roomName'
   | 'visibility'
+  | 'mode'
+  | 'onModeChange'
   | 'creating'
   | 'onRoomNameChange'
   | 'onVisibilityChange'
@@ -147,10 +153,28 @@ function CreateEaselForm({
           Set up an easel
         </h2>
         <Badge variant="secondary" className={compact ? 'studio-order-form__badge' : 'pp-chip text-sm uppercase'}>
-          Co-op 32×32
+          32×32
         </Badge>
       </div>
-      <p className="studio-order-form__modes" data-testid="more-modes-note">More modes to come later</p>
+      <div role="group" aria-label="Game" className="grid grid-cols-2 gap-1">
+        {([['coop', 'Co-op'], ['battle', 'Build battle']] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            data-testid={`mode-${value}`}
+            aria-pressed={mode === value}
+            disabled={!mutationsReady || creating}
+            onClick={() => onModeChange(value)}
+            className={`studio-mode-pick ${compact ? 'studio-order-form__vis' : 'flex items-center justify-center gap-1 border-2 px-2 py-1 text-base uppercase transition-colors'} ${
+              mode === value
+                ? 'border-[var(--sunset-1)] bg-secondary text-[var(--sunset-1)]'
+                : 'border-border bg-secondary/40 text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
 
       <div className={compact ? 'studio-order-form__field' : 'space-y-0.5'}>
         <Label
@@ -367,7 +391,7 @@ function JoinCodeForm({
 
 /** One line under the name: mode, players, and whether the game is waiting in its lobby. */
 function roomMeta(room: StudioRoomItem): string[] {
-  const parts = ['Co-op']
+  const parts = [room.mode === 'battle' ? 'Battle' : 'Co-op']
   parts.push(`${room.playerCount} ${room.playerCount === 1 ? 'painter' : 'painters'}`)
   if (room.status === 'lobby') parts.push('waiting')
   return parts
@@ -557,6 +581,8 @@ function StudioObjects({
               mutationsReady={props.mutationsReady}
               roomName={props.roomName}
               visibility={props.visibility}
+              mode={props.mode}
+              onModeChange={props.onModeChange}
               creating={props.creating}
               onRoomNameChange={props.onRoomNameChange}
               onVisibilityChange={props.onVisibilityChange}
@@ -605,6 +631,7 @@ function StudioObjects({
           transformSeq={transformSeq}
           onStepIn={onEnterRoom}
           roomView={roomView}
+          creatingMode={props.mode}
         />
       </div>
     </>
@@ -729,6 +756,8 @@ export function StudioLobby(props: StudioLobbyProps) {
     [goUpstairsTo],
   )
 
+  const { rooms } = props
+
   // Stepping into a room is just a route change: the studio scene stays mounted and its camera pushes into the easel.
   const goRoom = useCallback(
     (path: string, event?: MouseEvent) => {
@@ -740,9 +769,11 @@ export function StudioLobby(props: StudioLobbyProps) {
       }
       if (timer.current) return
       enableNavMotion()
-      navigate(path)
+      // Say which game this is, so the room mounts with the camera move instead of after asking the server.
+      const mode = rooms.find(room => room.joinCode && path === `/r/${encodeURIComponent(room.joinCode)}`)?.mode
+      navigate(path, mode ? { state: { mode } } : undefined)
     },
-    [navigate],
+    [navigate, rooms],
   )
 
   useEffect(() => {
@@ -1037,6 +1068,8 @@ export function StudioLobby(props: StudioLobbyProps) {
             mutationsReady={props.mutationsReady}
             roomName={props.roomName}
             visibility={props.visibility}
+            mode={props.mode}
+            onModeChange={props.onModeChange}
             creating={props.creating}
             onRoomNameChange={props.onRoomNameChange}
             onVisibilityChange={props.onVisibilityChange}

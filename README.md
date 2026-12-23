@@ -16,9 +16,13 @@ canvas. Claude Haiku looks at the drawing without being told the prompt, guesses
 of 1000. Scores go on a daily leaderboard, drawings hang in each player's gallery, each player has stats, and when the
 day closes the top three get medals.
 
-A second mode, **Party** (`/party`), is a live shared canvas: someone hosts a room, friends join from the open-games
-list (private rooms need the code), and everyone click-and-drags on one canvas while Haiku calls out guesses until it
-gets the word. There is no score in Party; co-op is the only mode for now.
+**Party** (`/party`) is for playing with friends: someone hosts a room and the others join from the open-games list
+(private rooms need the code). There are two games:
+
+- **Co-op:** everyone click-and-drags on one canvas while Haiku calls out guesses until it gets the word. No score.
+- **Build Battle:** everyone gets the same theme and a canvas of their own, with 1:30, 3:00 or 5:00 to paint. Then the
+  drawings come up one at a time, unsigned, and everyone rates everyone else's from 1 (Scribble) to 5 (Masterpiece).
+  Best average wins. No AI is involved.
 
 | Daily leaderboard | A player's gallery | Party studio |
 |---|---|---|
@@ -48,6 +52,7 @@ gets the word. There is no score in Party; co-op is the only mode for now.
 flowchart LR
   B[Browser<br/>React SPA] -- HTTP --> W[Worker<br/>worker.ts]
   B -- WebSocket --> PR[(PixelRoom DO<br/>party canvas)]
+  B -- WebSocket --> BR2[(BattleRoom DO<br/>build battle)]
   B -- presence --> PZ[(PresenceRoom<br/>who's on the porch)]
   W --> DR[(DailyRoom DO<br/>one attempt per day,<br/>grade limits)]
   W --> J[daily-judge.ts]
@@ -62,7 +67,7 @@ flowchart LR
 |---|---|---|
 | Auth | Play needs sign-in; the worker reads identity from the verified JWT. Boards and galleries are public. | `src/server/daily-routes.ts` |
 | `anthropic/chat-completion` | Vision judging, server-side only. It's the only DeepSpace integration that accepts images. Client-side integration calls are refused. | `src/server/daily-judge.ts`, `src/game/judge.ts` |
-| `BaseRoom` Durable Objects | `DailyRoom`: one attempt per user per day, atomic in SQLite. `PixelRoom`: validates every pixel and fans it out over WebSocket (a per-painter token bucket, so drags feel instant). `BudgetRoom`: a shared daily cap on AI calls. | `src/server/*-room.ts` |
+| `BaseRoom` Durable Objects | `DailyRoom`: one attempt per user per day, atomic in SQLite. `PixelRoom`: validates every pixel and fans it out over WebSocket (a per-painter token bucket, so drags feel instant). `BattleRoom`: holds each painter's private canvas, runs the phase clocks on alarms and counts the votes. `BudgetRoom`: a shared daily cap on AI calls. | `src/server/*-room.ts` |
 | Collections + permissions | Scores, drawings, rooms, rounds, usernames (`profiles`, unique) and party stats. Server-written, public-read; private rooms are member-only. | `src/schemas/` |
 | Cron | Closes each day: reveals drawings and awards medals. | `src/cron.ts`, `src/server/daily-close.ts` |
 | Presence | "3 on the porch · 1 painting now". Held in memory; nothing is stored. | `src/components/porch/PorchPresence.tsx` |
@@ -71,6 +76,12 @@ flowchart LR
 the whole record, so a tile-per-record canvas would resend a tile on every pixel, and a get-then-update action can
 race the per-painter rate limit. `CanvasRoom` is a Yjs document of freeform shapes. A `BaseRoom` gives one atomic
 validate-and-write per pixel and tiny broadcasts, the same pattern DeepSpace's own game examples use.
+
+**Why Build Battle has its own room class.** The rules are secrecy and timing, so the server has to own both: it never
+sends anyone else's canvas while painting is on, the ballot carries no names, and alarms move the game along even if
+every tab is in the background. Each canvas has one writer, so the browser sends the whole 32×32 grid rather than
+pixel by pixel, which makes undo and reconnects trivial. It reuses Party's room records, join codes, sign-in and socket
+route, and the rules are a pure, unit-tested state machine (`src/game/battle/logic.ts`).
 
 **Left out on purpose:** payments (nothing to sell), email, AI image generation (the point is that people draw), and
 voice.

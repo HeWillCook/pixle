@@ -5,7 +5,7 @@ import { addRoomMember, findRoom, joinCodePattern, roomRecords } from '../server
 import type { RoomRecord } from '../server/rooms'
 import type { ServerTools } from '../server/server-tools'
 
-const createParams = z.object({ name: z.string().trim().min(1).max(40), mode: z.enum(['coop', 'team']), visibility: z.enum(['public', 'private']) })
+const createParams = z.object({ name: z.string().trim().min(1).max(40), mode: z.enum(['coop', 'team', 'battle']), visibility: z.enum(['public', 'private']) })
 const joinParams = z.object({ joinCode: z.string().regex(joinCodePattern) })
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 

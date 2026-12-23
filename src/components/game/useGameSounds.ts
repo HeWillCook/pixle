@@ -4,14 +4,11 @@ import { createCountdownGate, soundEventsFor, type SoundName } from '@/game/soun
 import { createSfx } from '@/lib/sfx'
 import { useMute } from '@/hooks/useMute'
 
-export function useGameSounds(state: ClientState): { muted: boolean; toggleMute: () => void } {
+/** The room's sound effects, silent until the player has touched the page. */
+export function useSfx(): { playSound: (sound: SoundName) => void; muted: boolean; toggleMute: () => void } {
   const [sfx] = useState(createSfx)
-  const [shouldTick] = useState(createCountdownGate)
   const { muted, toggle } = useMute()
   useEffect(() => { sfx.setMuted(muted) }, [sfx, muted])
-  const previous = useRef(state)
-  const current = useRef(state)
-  current.current = state
   // See useDailySounds: the AudioContext is created by the first sound, not by the gesture.
   const interacted = useRef(false)
 
@@ -19,12 +16,6 @@ export function useGameSounds(state: ClientState): { muted: boolean; toggleMute:
     if (!interacted.current || sfx.isMuted()) return
     void sfx.unlock().then(ok => { if (ok) sfx.play(sound) })
   }, [sfx])
-
-  useEffect(() => {
-    if (shouldTick(state, Date.now())) playSound('tick')
-    for (const sound of soundEventsFor(previous.current, state)) playSound(sound)
-    previous.current = state
-  }, [state, playSound, shouldTick])
 
   useEffect(() => {
     const markInteracted = () => {
@@ -40,6 +31,22 @@ export function useGameSounds(state: ClientState): { muted: boolean; toggleMute:
     }
   }, [])
 
+  return { playSound, muted, toggleMute: toggle }
+}
+
+export function useGameSounds(state: ClientState): { muted: boolean; toggleMute: () => void } {
+  const [shouldTick] = useState(createCountdownGate)
+  const { playSound, muted, toggleMute } = useSfx()
+  const previous = useRef(state)
+  const current = useRef(state)
+  current.current = state
+
+  useEffect(() => {
+    if (shouldTick(state, Date.now())) playSound('tick')
+    for (const sound of soundEventsFor(previous.current, state)) playSound(sound)
+    previous.current = state
+  }, [state, playSound, shouldTick])
+
   useEffect(() => {
     const interval = window.setInterval(() => {
       if (shouldTick(current.current, Date.now())) playSound('tick')
@@ -47,5 +54,5 @@ export function useGameSounds(state: ClientState): { muted: boolean; toggleMute:
     return () => window.clearInterval(interval)
   }, [playSound, shouldTick])
 
-  return { muted, toggleMute: toggle }
+  return { muted, toggleMute }
 }

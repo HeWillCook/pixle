@@ -19,7 +19,7 @@ interface PartyRoom {
   id: string
   name: string
   hostId: string
-  mode: 'coop' | 'team'
+  mode: 'coop' | 'team' | 'battle'
   status: 'lobby' | 'playing' | 'intermission' | 'paused' | 'closed'
   playerCount: number
   visibility: 'public' | 'private'
@@ -45,6 +45,7 @@ export default function StudioLayout() {
 
   const [roomName, setRoomName] = useState('')
   const [visibility, setVisibility] = useState<'public' | 'private'>('public')
+  const [mode, setMode] = useState<'coop' | 'battle'>('coop')
   const [creating, setCreating] = useState(false)
 
   const [joinCodeInput, setJoinCodeInput] = useState('')
@@ -82,7 +83,7 @@ export default function StudioLayout() {
   }, [loadRooms])
 
   const listedRooms: StudioRoomItem[] = rooms
-    // Co-op is the only mode for now: an old team room is never listed.
+    // Team mode is dormant: an old team room is never listed.
     .filter((room) => room.status !== 'closed' && room.mode !== 'team' && !deletedRooms.includes(room.id))
     .map((room) => ({
       recordId: room.id,
@@ -107,7 +108,7 @@ export default function StudioLayout() {
         },
         body: JSON.stringify({
           name,
-          mode: 'coop',
+          mode,
           visibility: roomVisibility,
         }),
       })
@@ -122,7 +123,7 @@ export default function StudioLayout() {
       }
       toastSuccess('Room created!', `Joining ${name}…`)
       enableNavMotion()
-      navigate(`/r/${payload.data.joinCode}`)
+      navigate(`/r/${payload.data.joinCode}`, { state: { mode } })
     } catch {
       toastError('Network error', 'Could not reach the server to create your room.')
     } finally {
@@ -267,7 +268,7 @@ export default function StudioLayout() {
   }, [])
   const setSummary = useCallback((next: RoomSummary | null) => {
     setSummaryState((previous) =>
-      previous === next || (previous && next && previous.players === next.players && previous.roundState === next.roundState && previous.word === next.word)
+      previous === next || (previous && next && previous.players === next.players && previous.roundState === next.roundState && previous.word === next.word && previous.mode === next.mode)
         ? previous
         : next)
   }, [])
@@ -301,6 +302,8 @@ export default function StudioLayout() {
         mutationsReady={mutationsReady}
         roomName={roomName}
         visibility={visibility}
+        mode={mode}
+        onModeChange={setMode}
         creating={creating}
         joinCodeInput={joinCodeInput}
         joining={joining}

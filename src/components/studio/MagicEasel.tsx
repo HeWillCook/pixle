@@ -10,6 +10,7 @@ import { StudioSprite } from '../play/StudioSprite'
 
 export interface MagicEaselRoomInfo {
   name: string
+  mode?: 'coop' | 'team' | 'battle'
   joinCode: string
   playerCount: number
   status: 'lobby' | 'playing' | 'intermission' | 'paused' | 'closed'
@@ -23,6 +24,8 @@ export interface MagicEaselProps {
   onStepIn?: (path: string, event?: MouseEvent) => void
   /** Set while a room is open on the easel: the room's own board stands on the surface, so no preview connection is made. */
   roomView?: { summary: RoomSummary | null }
+  /** The game picked on the order form, so the idle board explains that one. */
+  creatingMode?: 'coop' | 'battle'
 }
 
 interface MagicSparkSpec {
@@ -129,9 +132,12 @@ export function MagicEasel({
   transformSeq,
   onStepIn,
   roomView,
+  creatingMode = 'coop',
 }: MagicEaselProps) {
   const navigate = useNavigate()
-  const { state } = usePixelRoom(roomView ? '' : selectedCode ?? '', { spectator: true })
+  // A build battle has no shared board to preview: canvases stay secret until the vote.
+  const battle = fallbackRoom?.mode === 'battle' || roomView?.summary?.mode === 'battle'
+  const { state } = usePixelRoom(roomView || battle ? '' : selectedCode ?? '', { spectator: true })
   const [transforming, setTransforming] = useState(false)
   const prevSeqRef = useRef<number>(transformSeq)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -265,7 +271,11 @@ export function MagicEasel({
               </div>
 
               <div className="studio-magic-easel__board-wrap">
-                {roomView ? null : <LiveBoardPreview
+                {roomView ? null : battle ? (
+                  <div data-testid="magic-easel-battle" className="studio-magic-easel__board-placeholder">
+                    <span>Build battle — canvases are secret</span>
+                  </div>
+                ) : <LiveBoardPreview
                   width={state.width}
                   height={state.height}
                   cells={state.cells}
@@ -274,7 +284,9 @@ export function MagicEasel({
                 />}
               </div>
 
-              <div data-testid="magic-easel-word" className="studio-magic-easel__word" aria-label="Word hidden">
+              {/* Hidden, not removed, in a battle: the board above must not move. */}
+              <div data-testid="magic-easel-word" className="studio-magic-easel__word" aria-label="Word hidden"
+                style={battle ? { visibility: 'hidden' } : undefined} aria-hidden={battle ? true : undefined}>
                 {hiddenWord}
               </div>
             </div>
@@ -283,7 +295,9 @@ export function MagicEasel({
               <div className="studio-magic-easel__shimmer" aria-hidden="true" />
               <Sparkles className="studio-magic-easel__idle-icon" aria-hidden="true" />
               <p data-testid="studio-howto" className="studio-magic-easel__howto">
-                One secret word, everyone paints, Haiku guesses. Draw it — spelled letters do not count.
+                {creatingMode === 'battle'
+                  ? 'One theme, a canvas each. Then rate each other’s drawings, one at a time.'
+                  : 'One secret word, everyone paints, Haiku guesses. Draw it — spelled letters do not count.'}
               </p>
               <p className="studio-magic-easel__idle-text">
                 Pick an open game, or drop in a code
